@@ -1,52 +1,92 @@
 # CoFEx: Coarse-to-Fine Explanation Framework for Black-box Defect Predictors
 
-<p align="center">
-  <img src="CoFEx.png" alt="CoFEx Framework" width="60%">
-</p>
-
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.8+-green.svg)](https://www.python.org/)
 
+> This repository contains the implementation of CoFEx, a model-agnostic explanation framework for Software Defect Prediction (SDP), together with the benchmark datasets used in our empirical evaluation.
+
 ## Overview
 
-CoFEx is a **model-agnostic explanation framework** specifically designed for Software Defect Prediction (SDP). It provides hierarchical explanations that are semantically meaningful, stable, and actionable.
-
-### Key Features
+CoFEx provides hierarchical explanations that are semantically meaningful, stable, and actionable:
 
 - **Coarse-to-Fine Hierarchy**: Explain predictions at block level first, then drill down to individual features
 - **Semantic Block Partitioning**: Organize software metrics into meaningful groups (complexity, churn, process, entropy)
 - **Dual-Track Validation**: Expert-defined blocks + correlation-based clustering for robustness
 - **Counterfactual Generation**: Suggest minimal changes to flip defect predictions
 
-## Why CoFEx?
+## Repository Structure
 
-Existing explanation methods (LIME, SHAP) suffer from critical weaknesses in SDP:
-
-1. **Instability**: Software metrics are highly correlated; small perturbations can flip attributions
-2. **Lack of Semantic Alignment**: Feature-level scores are disconnected from developer workflows  
-3. **Limited Actionability**: Telling a developer "RFC matters" doesn't guide concrete improvements
-
-CoFEx addresses these by providing explanations that are:
-- **Faithful** to the model's predictions
-- **Stable** under metric correlations
-- **Semantically aligned** with software engineering concepts
-- **Actionable** with concrete improvement suggestions
+```
+.
+├── data/                       # Benchmark datasets
+│   └── AEEEM/                  # AEEEM benchmark (EQ, JDT, LC, ML, PDE)
+├── cofex/                      # Core CoFEx library
+│   ├── __init__.py
+│   └── cofex.py               # Main explanation pipeline
+├── cofex_experiments.py       # Unified experimental pipeline (RQ1-RQ5)
+├── model.py                   # Model implementations and wrappers
+├── requirements.txt           # Python dependencies
+├── METHODOLOGY.md             # Technical methodology details
+├── DATASETS.md                # Dataset documentation
+├── REPRODUCE.md               # Reproduction guide
+└── README.md                  # This file
+```
 
 ## Quick Start
 
-```python
-from cofex import CoFEx
+### 1. Installation
 
-# Initialize with your defect predictor
-explainer = CoFEx(
-    model=your_trained_model,
-    X_train=training_data,
-    feature_blocks={
-        'complexity': [0, 1, 2, 3, 4],  # indices
-        'churn': [5, 6, 7, 8],
-        'process': [9, 10, 11, 12]
-    }
-)
+```bash
+git clone https://github.com/HUICHUANVISION/CoFEx.git
+cd CoFEx
+pip install -r requirements.txt
+```
+
+**Requirements:**
+- Python 3.8+
+- NumPy >= 1.20.0
+- Pandas >= 1.3.0
+- SciPy >= 1.7.0
+- scikit-learn >= 1.0.0
+
+Optional for baselines:
+- SHAP >= 0.40.0
+- LIME >= 0.2.0
+
+### 2. Running Experiments
+
+The repository includes the AEEEM benchmark datasets. To run experiments:
+
+```bash
+python cofex_experiments.py \
+  --dataset_dir ./data/AEEEM \
+  --models RF LR MLP \
+  --seeds 3 \
+  --cv 3 \
+  --run RQ1 RQ2 RQ3 RQ5 \
+  --explainers COFEX LIME SHAP ELI5 PDP
+```
+
+For RQ2 (stability evaluation with 30 perturbations):
+
+```bash
+python cofex_experiments.py \
+  --dataset_dir ./data/AEEEM \
+  --models RF \
+  --seeds 3 \
+  --cv 3 \
+  --run RQ2 \
+  --explainers COFEX \
+  --repeats 30 \
+  --noise 0.01
+```
+
+**Outputs** will be saved under `./artifacts/` by default.
+
+### 3. Using CoFEx as a Library
+
+```python
+from cofex import cofex_explanation_pipeline
 
 # Explain a prediction
 result = cofex_explanation_pipeline(
@@ -57,82 +97,65 @@ result = cofex_explanation_pipeline(
         'complexity': [0, 1, 2, 3, 4],
         'churn': [5, 6, 7, 8],
         'process': [9, 10, 11, 12]
-    }
+    },
+    K_blocks=2,
+    flip_threshold=0.5
 )
 
-print(result['coarse'])      # Block-level contributions
-print(result['fine'])        # Feature-level attributions
+print(result['coarse'])       # Block-level contributions
+print(result['fine'])         # Feature-level attributions
 print(result['counterfactual'])  # Actionable suggestions
 ```
 
-## Installation
+## Datasets
 
-```bash
-git clone https://github.com/your-repo/cofex.git
-cd cofex
-pip install -r requirements.txt
-```
+This repository includes the **AEEEM benchmark** used in the paper:
 
-## Framework Overview
+| Project | Description | #Instances | #Features |
+|---------|-------------|------------|-----------|
+| EQ | Eclipse Equinox | ~324 | 61 |
+| JDT | Eclipse JDT Core | ~997 | 61 |
+| LC | Apache Lucene | ~691 | 61 |
+| ML | Mylyn | ~1862 | 61 |
+| PDE | Eclipse PDE UI | ~1497 | 61 |
 
-```
-Input: Software Module (feature vector)
-    │
-    ▼
-┌─────────────────────────────────────┐
-│ 1. Feature Block Partitioning       │
-│    - Expert-defined semantic blocks  │
-│    - Correlation-based validation    │
-└─────────────────────────────────────┘
-    │
-    ▼
-┌─────────────────────────────────────┐
-│ 2. Coarse-Grained Explanation       │
-│    - Mask each semantic block        │
-│    - Measure probability drop       │
-│    - Rank blocks by contribution    │
-└─────────────────────────────────────┘
-    │
-    ▼
-┌─────────────────────────────────────┐
-│ 3. Fine-Grained Explanation        │
-│    - Select top-K blocks           │
-│    - Mask individual features       │
-│    - Attribute within blocks        │
-└─────────────────────────────────────┘
-    │
-    ▼
-┌─────────────────────────────────────┐
-│ 4. Counterfactual Generation        │
-│    - Greedy feature interpolation   │
-│    - Find minimal edit to flip      │
-│    - Generate actionable suggestion │
-└─────────────────────────────────────┘
-    │
-    ▼
-Output: Interpretable Explanation
-```
+Each dataset contains 61 software metrics including complexity measures, churn indicators, entropy-based metrics, and defect-history features.
 
-## Documentation
+See [DATASETS.md](DATASETS.md) for detailed dataset documentation.
 
-For detailed methodology, see [METHODOLOGY.md](METHODOLOGY.md)
+## Reproduction
 
-## Requirements
+To reproduce the experiments from the paper:
 
-```
-numpy>=1.20.0
-pandas>=1.3.0
-scipy>=1.7.0
-scikit-learn>=1.0.0
-```
+1. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+2. **Run all RQs:**
+   ```bash
+   python cofex_experiments.py --dataset_dir ./data/AEEEM --models RF LR MLP --seeds 3 --cv 3 --run RQ1 RQ2 RQ3 RQ4 RQ5 --explainers COFEX LIME SHAP ELI5 PDP
+   ```
+
+3. **Check outputs:**
+   - Results will be in `./artifacts/`
+   - Each RQ has its own subdirectory (e.g., `artifacts/RQ1/`, `artifacts/RQ2/`)
+
+See [REPRODUCE.md](REPRODUCE.md) for detailed reproduction instructions.
+
+## Methodology
+
+For technical details on the CoFEx framework, see [METHODOLOGY.md](METHODOLOGY.md).
 
 ## Citation
+
+If you use this code or dataset, please cite:
 
 ```bibtex
 @article{cofex2025,
   title={CoFEx: A Coarse-to-Fine Explanation Framework for Interpreting Black-box Defect Predictors},
   author={Ding, Yongchang and Li, Zhiqiang and Xin, Rongjong and Chen, Linjun and Peng, Rong and Jing, Xiao-Yuan},
-  journal={arXiv preprint},
+  journal={Empirical Software Engineering},
   year={2025}
 }
 ```
@@ -140,3 +163,7 @@ scikit-learn>=1.0.0
 ## License
 
 Apache License 2.0 - see [LICENSE](LICENSE)
+
+## Contact
+
+For questions or issues, please open an issue on GitHub.
